@@ -1,0 +1,15 @@
+# Secrets & local runtime state (never commit)
+.env
+.env.local
+.env.*.local
+.run/
+logs/
+*.log
+*.pid
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

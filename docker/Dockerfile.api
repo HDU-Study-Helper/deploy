@@ -1,0 +1,51 @@
+# syntax=docker/dockerfile:1.7
+
+# Stage 1: Build standalone Admin Console (/admin) embedded into Go backend
+FROM node:22-bookworm-slim AS admin-builder
+ARG NPM_REGISTRY=
+WORKDIR /workspace/client/admin-client
+RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
+    && npm install -g pnpm@11 \
+    && if [ -n "$NPM_REGISTRY" ]; then pnpm config set registry "$NPM_REGISTRY"; fi
+COPY client/admin-client/package.json client/admin-client/pnpm-lock.yaml client/admin-client/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY client/admin-client/ ./
+RUN pnpm build
+
+# Stage 2: Build Go backend API binary (with agent/framework & embedded adminui)
+FROM golang:1.24-bookworm AS api-builder
+ARG GOPROXY=
+ENV CGO_ENABLED=0 GOOS=linux
+RUN if [ -n "$GOPROXY" ]; then go env -w GOPROXY="$GOPROXY"; fi
+WORKDIR /workspace
+COPY agent/framework/go.mod agent/framework/go.sum ./agent/framework/
+COPY backend/go.mod backend/go.sum ./backend/
+WORKDIR /workspace/backend
+RUN go mod download
+WORKDIR /workspace
+COPY agent/framework ./agent/framework
+COPY backend ./backend
+COPY --from=admin-builder /workspace/backend/internal/adminui/dist ./backend/internal/adminui/dist
+WORKDIR /workspace/backend
+RUN go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api
+
+# Stage 3: Minimal Debian runtime (glibc compatible with optional mounted DWS CLI)
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates tzdata curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --create-home --home-dir /home/academic --shell /usr/sbin/nologin academic
+
+ENV TZ=Asia/Shanghai \
+    HTTP_ADDR=:2610 \
+    DWS_WORKSPACE_ROOT=/dev/shm
+
+WORKDIR /app
+COPY --from=api-builder /out/api /usr/local/bin/academic-api
+USER academic
+EXPOSE 2610
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=6 \
+    CMD curl -fsS http://127.0.0.1:2610/api/v1/health >/dev/null || exit 1
+
+ENTRYPOINT ["/usr/local/bin/academic-api"]

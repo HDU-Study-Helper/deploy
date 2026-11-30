@@ -1,0 +1,19 @@
+# BuildKit per-Dockerfile ignore rules (context is workspace root)
+**/.git
+**/.gitignore
+**/node_modules
+**/.env
+**/.env.*
+**/.build
+**/.run
+**/dist
+**/test-results
+**/playwright-report
+deploy/
+docs/
+research/
+skills/
+project-selections/
+client/web-client/
+backend/bin/
+backend/internal/adminui/dist/

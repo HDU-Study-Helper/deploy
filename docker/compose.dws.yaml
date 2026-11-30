@@ -1,0 +1,12 @@
+# Optional Docker Compose overlay enabling the host-mounted DingTalk DWS CLI.
+# Automatically attached by `./deploy.sh docker ...` when DWS_HOST_BINARY is set in deploy/.env.
+services:
+  api:
+    volumes:
+      - "${DWS_HOST_BINARY:?Set DWS_HOST_BINARY in deploy/.env}:/usr/local/bin/dws:ro"
+    environment:
+      DWS_BINARY: /usr/local/bin/dws
+      DWS_BINARY_SHA256: ${DWS_BINARY_SHA256:?Set DWS_BINARY_SHA256 in deploy/.env}
+      DWS_WORKSPACE_ROOT: ${DWS_WORKSPACE_ROOT:-/dev/shm}
+      DWS_POLL_INTERVAL: ${DWS_POLL_INTERVAL:-10m}
+      DWS_COMMAND_TIMEOUT: ${DWS_COMMAND_TIMEOUT:-45s}

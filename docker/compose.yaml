@@ -1,0 +1,89 @@
+name: academic-agent
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-academic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-academic}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+    networks:
+      - internal
+
+  api:
+    build:
+      context: ${PROJECT_ROOT:-../..}
+      dockerfile: deploy/docker/Dockerfile.api
+      args:
+        GOPROXY: ${GOPROXY:-}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+    restart: unless-stopped
+    shm_size: 256m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HTTP_ADDR: ":2610"
+      DATABASE_URL: postgres://${POSTGRES_USER:-academic}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/${POSTGRES_DB:-academic}?sslmode=disable
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      API_ONLY: ${API_ONLY:-false}
+      REFRESH_PAUSED: ${REFRESH_PAUSED:-true}
+      REFRESH_INTERVAL: ${REFRESH_INTERVAL:-10m}
+      AGENT_DEMO_ENABLED: ${AGENT_DEMO_ENABLED:-false}
+      CREDENTIAL_KEY: ${CREDENTIAL_KEY:?Set CREDENTIAL_KEY in deploy/.env}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Set BOOTSTRAP_ADMIN_PASSWORD in deploy/.env}
+      DWS_WORKSPACE_ROOT: ${DWS_WORKSPACE_ROOT:-/dev/shm}
+    ports:
+      - "127.0.0.1:${API_PORT:-2611}:2610"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:2610/api/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks:
+      - internal
+
+  web:
+    build:
+      context: ${PROJECT_ROOT:-../..}
+      dockerfile: deploy/docker/Dockerfile.web
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_UPSTREAM: http://api:2610
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:80/api/v1/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+    networks:
+      - internal
+
+volumes:
+  postgres_data:
+
+networks:
+  internal:
+    driver: bridge

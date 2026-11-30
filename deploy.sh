@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Unified deployment CLI for Academic Agent (supports Docker and Local modes).
+
+set -euo pipefail
+
+DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$DEPLOY_DIR/scripts/common.sh"
+
+usage() {
+  cat <<'EOF'
+Academic Agent 统一部署脚本 (Docker / 本地双模式)
+
+用法:
+  ./deploy.sh init   [--mode docker|local] [--sync-backend-env] [--force]
+                                      生成安全配置文件 deploy/.env（权限 600）
+  ./deploy.sh doctor [all|docker|local]
+                                      执行部署前环境与配置自检
+
+  ./deploy.sh docker <子命令> [选项]  Docker 容器化全栈部署（postgres + api + web）
+      常用: up --build | down | rebuild | restart | status | logs [svc] | db-up | config
+
+  ./deploy.sh local  <子命令> [选项]  宿主机本地脚本化部署（admin-client + Go API + Study OS）
+      常用: build | up [--prod|--dev] [--no-build] [--with-docker-db] | down | restart | status | logs
+
+  ./deploy.sh up   [--mode docker|local] [透传参数...]
+                                      快捷一键启动（未指定 --mode 且在终端下会交互选择）
+  ./deploy.sh down [--mode docker|local] [透传参数...]
+                                      快捷一键停止
+  ./deploy.sh status                  同时查看本地托管状态与 Docker 容器状态
+  ./deploy.sh help                    显示此帮助
+
+示例:
+  # 1) Docker 一键部署
+  ./deploy.sh init --mode docker
+  ./deploy.sh docker up --build
+
+  # 2) 本地一键部署（复用 ../backend/.env 中的现有数据库与凭据）
+  ./deploy.sh init --mode local --sync-backend-env
+  ./deploy.sh local up --prod
+EOF
+}
+
+pick_mode_interactive() {
+  if [[ ! -t 0 ]]; then
+    die "非交互式终端请显式指定 --mode docker 或 --mode local"
+  fi
+  printf '请选择部署方式:\n  1) Docker 容器部署 (postgres + api + nginx web)\n  2) 本地部署 (宿主机编译并运行前后端)\n请输入编号 [1/2]: '
+  local choice
+  read -r choice
+  case "$choice" in
+    1|docker) echo "docker" ;;
+    2|local)  echo "local" ;;
+    *) die "无效选择: $choice" ;;
+  esac
+}
+
+CMD="${1:-help}"
+shift || true
+
+case "$CMD" in
+  -h|--help|help)
+    usage ;;
+  init)
+    exec "$DEPLOY_DIR/scripts/init.sh" "$@" ;;
+  doctor)
+    exec "$DEPLOY_DIR/scripts/doctor.sh" "$@" ;;
+  docker)
+    exec "$DEPLOY_DIR/scripts/docker.sh" "$@" ;;
+  local)
+    exec "$DEPLOY_DIR/scripts/local.sh" "$@" ;;
+  up|down|restart)
+    MODE=""
+    PASSTHROUGH=()
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --mode) MODE="${2:-}"; shift 2 ;;
+        --mode=*) MODE="${1#*=}"; shift ;;
+        *) PASSTHROUGH+=("$1"); shift ;;
+      esac
+    done
+    if [[ -z "$MODE" ]]; then
+      MODE="$(pick_mode_interactive)"
+    fi
+    case "$MODE" in
+      docker) exec "$DEPLOY_DIR/scripts/docker.sh" "$CMD" "${PASSTHROUGH[@]}" ;;
+      local)  exec "$DEPLOY_DIR/scripts/local.sh" "$CMD" "${PASSTHROUGH[@]}" ;;
+      *) die "不支持的 --mode: $MODE（仅支持 docker 或 local）" ;;
+    esac
+    ;;
+  status)
+    log_info "=== 本地部署状态 ==="
+    "$DEPLOY_DIR/scripts/local.sh" status || true
+    log_info "=== Docker 部署状态 ==="
+    if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 && [[ -f "$ENV_FILE" ]]; then
+      "$DEPLOY_DIR/scripts/docker.sh" status || true
+    else
+      log_info "Docker Daemon 未连接或尚未初始化 $ENV_FILE，跳过 Docker 状态查询"
+    fi
+    ;;
+  *)
+    die "未知命令: $CMD（运行 ./deploy.sh help 查看全部命令）" ;;
+esac
