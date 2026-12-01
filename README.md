@@ -1,13 +1,39 @@
 # Academic Agent Deploy
 
-面向 **Academic Agent（HDU-Study-Helper）** 的独立脚本化部署仓库，支持 **Docker 全栈容器部署** 与 **宿主机本地部署** 两种模式，覆盖完整前后端构建与运行链路：
+面向 **Academic Agent（HDU-Study-Helper）** 的一体化脚本化部署仓库，通过 **Git Submodule** 集成全部 4 个核心源码仓库，开箱支持 **Docker 全栈容器部署** 与 **宿主机本地部署** 两种模式：
 
-- **管理控制台（`/admin`）**：`client/admin-client`（React 19 + shadcn/ui）编译并嵌入 Go 后端
-- **后端 API 与多智能体运行时（`/api/v1/*`）**：`agent/framework` + `backend`（Go 1.24 + PostgreSQL 17）
-- **Study OS 学生工作台（`/`）**：`client/web-client`（React 19 + Vite 6）
-- **可选钉钉 DWS CLI**：自动按 `.env` 中 `DWS_HOST_BINARY` / `DWS_BINARY` 启用或跳过
+- `agent/` — [HDU-Study-Helper/agent](https://github.com/HDU-Study-Helper/agent)（Go 多智能体框架）
+- `backend/` — [HDU-Study-Helper/backend](https://github.com/HDU-Study-Helper/backend)（Go 1.24 模块化后端 API + 嵌入 `/admin`）
+- `client/web-client/` — [HDU-Study-Helper/web-client](https://github.com/HDU-Study-Helper/web-client)（Study OS 学生工作台）
+- `client/admin-client/` — [HDU-Study-Helper/admin-client](https://github.com/HDU-Study-Helper/admin-client)（shadcn/ui 独立管理控制台）
 
 默认配置遵循安全基线：**`API_ONLY=false`**（支持新用户引导后自动拉取与首轮整理），**`REFRESH_PAUSED=true`**（启动时全局定时刷新保持暂停，可在 `/admin/tasks` 随时开启）。
+
+---
+
+## 全新服务器一键拉取
+
+子模块在 `.gitmodules` 中使用**相对路径**，克隆 `deploy` 时自动继承你选择的 HTTPS 或 SSH 协议：
+
+```bash
+# 方式 A：HTTPS（无需配置 SSH Key，推荐服务器使用）
+git clone --recursive https://github.com/HDU-Study-Helper/deploy.git
+cd deploy
+
+# 方式 B：SSH（开发机推荐）
+git clone --recursive git@github.com:HDU-Study-Helper/deploy.git
+cd deploy
+
+# 如果忘记加 --recursive，补跑一次即可：
+./deploy.sh submodule init
+```
+
+后续同步各子模块最新代码：
+
+```bash
+./deploy.sh submodule status    # 查看当前锁定的 4 个子模块 commit
+./deploy.sh submodule update    # 拉取 4 个子模块各自 main 分支最新提交
+```
 
 ---
 
@@ -15,6 +41,12 @@
 
 ```text
 deploy/
+├── .gitmodules                 # 4 个源码子模块定义（相对 URL，跟踪 main）
+├── agent/                      # [submodule] 智能体框架
+├── backend/                    # [submodule] Go 后端
+├── client/
+│   ├── web-client/             # [submodule] Study OS 前端
+│   └── admin-client/           # [submodule] 管理台前端
 ├── deploy.sh                   # 统一入口命令
 ├── .env.example                # 配置模板（真实 .env 由 init 生成且已忽略）
 ├── docker/
@@ -31,8 +63,6 @@ deploy/
     └── local.sh                # 本地模式编译、进程托管与日志脚本
 ```
 
-> 默认假定 `deploy/` 与 `agent/`、`backend/`、`client/` 位于同一父目录下；如路径不同，可在 `deploy/.env` 中修改 `PROJECT_ROOT`。
-
 ---
 
 ## 方式一：Docker 容器部署（推荐用于服务器 / 干净环境）
@@ -40,8 +70,6 @@ deploy/
 Nginx 对外提供单源统一入口（默认 `http://localhost:8080`），`/` 托管 Study OS 静态构建，`/api/` 与 `/admin` 透明反代至 `api` 容器（含 SSE 实时轨迹无缓冲配置）。
 
 ```bash
-cd deploy
-
 # 1. 生成配置文件（自动生成 32B CREDENTIAL_KEY、数据库密码与管理员密码，权限 600）
 ./deploy.sh init --mode docker
 
@@ -54,7 +82,7 @@ cd deploy
 # 常用运维命令
 ./deploy.sh docker status          # 查看容器状态与健康检查
 ./deploy.sh docker logs api        # 查看后端日志
-./deploy.sh docker rebuild         # 代码更新后重新构建（保留 postgres_data 数据卷）
+./deploy.sh docker rebuild         # 子模块更新后重新构建（保留 postgres_data 数据卷）
 ./deploy.sh docker down            # 停止并清理容器（保留数据卷；加 --volumes 才清空数据）
 ```
 
@@ -76,9 +104,7 @@ DWS_BINARY_SHA256=<dws 二进制的 sha256>
 适合本机开发、联调或无 Docker 守护进程环境，统一托管后端 API 与 Study OS 前端进程（PID 与日志位于 `deploy/.run/`）。
 
 ```bash
-cd deploy
-
-# 1. 生成配置（如已有 ../backend/.env 且想复用现有数据库/凭据，可加 --sync-backend-env）
+# 1. 生成配置（如已有现成 backend/.env，可加 --sync-backend-env 复用数据库与凭据）
 ./deploy.sh init --mode local --sync-backend-env
 
 # 2. 环境自检
@@ -100,8 +126,6 @@ cd deploy
 ---
 
 ## 快捷统一入口
-
-也可以直接通过 `up / down / restart` 搭配 `--mode`（或在交互式终端中按提示选择）：
 
 ```bash
 ./deploy.sh up --mode docker --build

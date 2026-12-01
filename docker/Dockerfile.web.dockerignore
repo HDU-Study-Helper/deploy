@@ -1,5 +1,6 @@
-# BuildKit per-Dockerfile ignore rules (context is workspace root)
+# BuildKit per-Dockerfile ignore rules (context is deploy repo root with submodules)
 **/.git
+**/.gitmodules
 **/node_modules
 **/.env
 **/.env.*
@@ -8,12 +9,9 @@
 **/dist
 **/test-results
 **/playwright-report
+README.md
+deploy.sh
+scripts/
 agent/
 backend/
-docs/
-research/
-skills/
-project-selections/
 client/admin-client/
-deploy/scripts/
-deploy/.run/

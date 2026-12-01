@@ -17,7 +17,7 @@ ENV TZ=Asia/Shanghai \
     API_UPSTREAM=http://api:2610
 
 COPY --from=web-builder /workspace/client/web-client/dist /usr/share/nginx/html
-COPY deploy/docker/nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY docker/nginx.conf.template /etc/nginx/templates/default.conf.template
 
 EXPOSE 80
 HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \

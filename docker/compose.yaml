@@ -24,8 +24,8 @@ services:
 
   api:
     build:
-      context: ${PROJECT_ROOT:-../..}
-      dockerfile: deploy/docker/Dockerfile.api
+      context: ..
+      dockerfile: docker/Dockerfile.api
       args:
         GOPROXY: ${GOPROXY:-}
         NPM_REGISTRY: ${NPM_REGISTRY:-}
@@ -60,8 +60,8 @@ services:
 
   web:
     build:
-      context: ${PROJECT_ROOT:-../..}
-      dockerfile: deploy/docker/Dockerfile.web
+      context: ..
+      dockerfile: docker/Dockerfile.web
       args:
         NPM_REGISTRY: ${NPM_REGISTRY:-}
     restart: unless-stopped

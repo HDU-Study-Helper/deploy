@@ -76,7 +76,10 @@ fi
 
 if [[ "$SYNC_BACKEND_ENV" -eq 1 ]]; then
   BACKEND_ENV="$PROJECT_ROOT/backend/.env"
-  [[ -f "$BACKEND_ENV" ]] || die "未找到 $BACKEND_ENV，无法执行 --sync-backend-env"
+  if [[ ! -f "$BACKEND_ENV" && -f "$DEPLOY_DIR/../backend/.env" ]]; then
+    BACKEND_ENV="$DEPLOY_DIR/../backend/.env"
+  fi
+  [[ -f "$BACKEND_ENV" ]] || die "未找到 backend/.env，无法执行 --sync-backend-env"
   log_info "从 $BACKEND_ENV 同步已有数据库、密钥与 DWS 配置（不打印任何明文密钥）..."
   # Read into a subshell-isolated helper without printing values
   read_env_key() {
@@ -99,7 +102,8 @@ fi
 umask 077
 cat > "$ENV_FILE" <<EOF
 # Academic Agent 部署配置（由 ./deploy.sh init 自动生成，权限 600，切勿提交到 Git）
-PROJECT_ROOT=..
+# 默认使用本仓库内置的 4 个 Git Submodule；如需指向外部源码目录可取消注释
+# PROJECT_ROOT=.
 
 WEB_PORT=${WEB_PORT}
 LOCAL_WEB_PORT=${LOCAL_WEB_PORT}

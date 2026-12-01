@@ -11,6 +11,8 @@ usage() {
 Academic Agent 统一部署脚本 (Docker / 本地双模式)
 
 用法:
+  ./deploy.sh submodule <init|update|status>
+                                      初始化、同步更新或查看 4 个源码子模块状态
   ./deploy.sh init   [--mode docker|local] [--sync-backend-env] [--force]
                                       生成安全配置文件 deploy/.env（权限 600）
   ./deploy.sh doctor [all|docker|local]
@@ -60,6 +62,27 @@ shift || true
 case "$CMD" in
   -h|--help|help)
     usage ;;
+  submodule)
+    SUB_CMD="${1:-status}"
+    case "$SUB_CMD" in
+      init)
+        log_info "初始化全部源码子模块 (agent / backend / web-client / admin-client)..."
+        git -C "$DEPLOY_DIR" submodule update --init --recursive
+        log_ok "子模块初始化完成。"
+        ;;
+      update)
+        log_info "拉取全部子模块远端最新 main 分支..."
+        git -C "$DEPLOY_DIR" submodule update --init --remote --merge
+        log_ok "子模块已更新。如需锁定新版本指针，请检查 git status 后提交 deploy 仓库。"
+        git -C "$DEPLOY_DIR" submodule status
+        ;;
+      status)
+        git -C "$DEPLOY_DIR" submodule status
+        ;;
+      *)
+        die "用法: ./deploy.sh submodule <init|update|status>" ;;
+    esac
+    ;;
   init)
     exec "$DEPLOY_DIR/scripts/init.sh" "$@" ;;
   doctor)

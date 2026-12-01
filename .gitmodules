@@ -1,0 +1,16 @@
+[submodule "agent"]
+	path = agent
+	url = ../agent.git
+	branch = main
+[submodule "backend"]
+	path = backend
+	url = ../backend.git
+	branch = main
+[submodule "client/web-client"]
+	path = client/web-client
+	url = ../web-client.git
+	branch = main
+[submodule "client/admin-client"]
+	path = client/admin-client
+	url = ../admin-client.git
+	branch = main

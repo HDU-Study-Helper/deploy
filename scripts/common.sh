@@ -26,7 +26,7 @@ log_err()  { printf '%s[ERR ]%s %s\n' "$_C_RED" "$_C_RESET" "$*" >&2; }
 die()      { log_err "$*"; exit 1; }
 
 resolve_project_root() {
-  local raw="${PROJECT_ROOT:-..}"
+  local raw="${PROJECT_ROOT:-.}"
   if [[ "$raw" = /* ]]; then
     PROJECT_ROOT="$raw"
   else
@@ -60,7 +60,7 @@ check_repo_layout() {
     fi
   done
   if [[ "$missing" -ne 0 ]]; then
-    die "PROJECT_ROOT=$PROJECT_ROOT 目录结构不完整，请确认 deploy 与 agent/backend/client 位于同一父目录或在 .env 中设置 PROJECT_ROOT。"
+    die "PROJECT_ROOT=$PROJECT_ROOT 源码不完整。如尚未拉取子模块，请先执行: ./deploy.sh submodule init（或 git submodule update --init --recursive）"
   fi
 }
 
