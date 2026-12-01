@@ -40,6 +40,11 @@ if [[ -f "$ENV_FILE" ]]; then
   else
     fail "CREDENTIAL_KEY 无效或为占位符"
   fi
+  if validate_admin_credentials "${BOOTSTRAP_ADMIN_USERNAME:-}" "${BOOTSTRAP_ADMIN_PASSWORD:-}"; then
+    pass "初始管理员配置有效 (BOOTSTRAP_ADMIN_USERNAME=${BOOTSTRAP_ADMIN_USERNAME})"
+  else
+    fail "初始管理员配置无效或缺失（需 3-32 位用户名与 12-72 位密码）"
+  fi
 fi
 
 # 2. Docker mode checks

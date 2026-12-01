@@ -9,18 +9,24 @@ MODE="docker"
 SYNC_BACKEND_ENV=0
 CUSTOM_WEB_PORT=""
 CUSTOM_API_PORT=""
+CUSTOM_ADMIN_USER=""
+CUSTOM_ADMIN_PASS=""
+PROMPT_ADMIN=0
 
 usage() {
   cat <<'EOF'
 用法: ./deploy.sh init [选项]
 
 选项:
-  --mode <docker|local>   预设默认 PUBLIC_ORIGIN（默认: docker）
-  --web-port <端口>       覆盖对外前端端口（docker 默认 8080，local 默认 5173）
-  --api-port <端口>       覆盖后端 API 端口（默认 2611）
-  --sync-backend-env      从 ../backend/.env 复用现有 DATABASE_URL / CREDENTIAL_KEY / DWS 配置
-  --force                 覆盖已存在的 deploy/.env
-  -h, --help              显示此帮助
+  --mode <docker|local>      预设默认 PUBLIC_ORIGIN（默认: docker）
+  --web-port <端口>          覆盖对外前端端口（docker 默认 8080，local 默认 5173）
+  --api-port <端口>          覆盖后端 API 端口（默认 2611）
+  --admin-user <用户名>      指定初始管理员用户名（默认: admin，3-32 位）
+  --admin-password <密码>    指定初始管理员密码（12-72 位；留空则自动生成强随机密码）
+  --prompt-admin             交互式输入初始管理员用户名与密码（密码隐藏输入）
+  --sync-backend-env         从 backend/.env 复用现有 DATABASE_URL / CREDENTIAL_KEY / DWS 配置
+  --force                    覆盖已存在的 deploy/.env
+  -h, --help                 显示此帮助
 EOF
 }
 
@@ -32,6 +38,12 @@ while [[ $# -gt 0 ]]; do
       CUSTOM_WEB_PORT="${2:-}"; shift 2 ;;
     --api-port)
       CUSTOM_API_PORT="${2:-}"; shift 2 ;;
+    --admin-user)
+      CUSTOM_ADMIN_USER="${2:-}"; shift 2 ;;
+    --admin-password)
+      CUSTOM_ADMIN_PASS="${2:-}"; shift 2 ;;
+    --prompt-admin)
+      PROMPT_ADMIN=1; shift ;;
     --sync-backend-env)
       SYNC_BACKEND_ENV=1; shift ;;
     --force)
@@ -98,6 +110,24 @@ if [[ "$SYNC_BACKEND_ENV" -eq 1 ]]; then
   v="$(read_env_key "$BACKEND_ENV" DWS_BINARY_SHA256)"; [[ -n "$v" ]] && DWS_SHA="$v"
   v="$(read_env_key "$BACKEND_ENV" REFRESH_INTERVAL)"; [[ -n "$v" ]] && REFRESH_INT="$v"
 fi
+
+if [[ "$PROMPT_ADMIN" -eq 1 ]]; then
+  [[ -t 0 ]] || die "--prompt-admin 需要在交互式终端中使用"
+  read -rp "初始管理员用户名 [默认 ${ADMIN_USER}]: " input_user
+  [[ -n "$input_user" ]] && CUSTOM_ADMIN_USER="$input_user"
+  read -rsp "初始管理员密码（12-72 位，留空自动生成随机强密码）: " input_pass
+  printf '\n'
+  if [[ -n "$input_pass" ]]; then
+    read -rsp "再次确认管理员密码: " input_pass2
+    printf '\n'
+    [[ "$input_pass" == "$input_pass2" ]] || die "两次输入的管理员密码不一致"
+    CUSTOM_ADMIN_PASS="$input_pass"
+  fi
+fi
+
+[[ -n "$CUSTOM_ADMIN_USER" ]] && ADMIN_USER="$CUSTOM_ADMIN_USER"
+[[ -n "$CUSTOM_ADMIN_PASS" ]] && ADMIN_PASS="$CUSTOM_ADMIN_PASS"
+validate_admin_credentials "$ADMIN_USER" "$ADMIN_PASS" || die "初始管理员账号或密码不符合要求"
 
 umask 077
 cat > "$ENV_FILE" <<EOF

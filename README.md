@@ -57,7 +57,8 @@ deploy/
 │   └── nginx.conf.template     # SPA 路由、/api 与 /admin 反代、SSE 无缓冲长超时
 └── scripts/
     ├── common.sh               # 公共日志、环境变量校验、健康检查与密钥工具
-    ├── init.sh                 # 生成 600 权限 deploy/.env（支持复用 backend/.env）
+    ├── init.sh                 # 生成 600 权限 deploy/.env（支持自定义管理员与复用 backend/.env）
+    ├── admin.sh                # 初始管理员建账检查、登录校验与额外管理员创建
     ├── doctor.sh               # 部署前环境自检
     ├── docker.sh               # Docker 模式编排脚本
     └── local.sh                # 本地模式编译、进程托管与日志脚本
@@ -122,6 +123,31 @@ DWS_BINARY_SHA256=<dws 二进制的 sha256>
 ./deploy.sh local restart          # 快速重启（不重新编译）
 ./deploy.sh local down             # 优雅停止托管的前后端进程
 ```
+
+---
+
+## 管理员账号初始化
+
+后端首次启动时会自动执行数据库迁移，并在数据库**尚无任何 `role='admin'` 账号**时，依据 `deploy/.env` 中的 `BOOTSTRAP_ADMIN_USERNAME` 和 `BOOTSTRAP_ADMIN_PASSWORD` 原子创建初始管理员及全部 5 个默认智能体（若库中已有管理员，则不会覆盖已有密码）。
+
+- **密码策略**：用户名 3–32 位（字母/数字开头，可含 `_ . -`），密码 12–72 位（另兼容本地演示组合 `admin / admin123`）。
+- **配置方式**：
+  ```bash
+  # 方式 1：init 时自动生成强随机密码（写入 600 权限的 deploy/.env）
+  ./deploy.sh init --mode docker
+
+  # 方式 2：交互式指定初始管理员账号与密码（密码隐藏输入）
+  ./deploy.sh init --mode docker --prompt-admin
+
+  # 方式 3：非交互参数指定
+  ./deploy.sh init --mode docker --admin-user rootadmin --admin-password 'YourStrongPassword123!'
+  ```
+- **初始化与校验命令**（`docker up` / `local up` 启动完成后也会自动校验一次）：
+  ```bash
+  ./deploy.sh admin init   --mode docker    # 校验配置并在必要时拉起后端完成初始管理员建账
+  ./deploy.sh admin verify --mode docker    # 校验 deploy/.env 中的管理员凭证能否正常登录并自动登出
+  ./deploy.sh admin create --username opsadmin --display-name '运维管理员'  # 额外创建一名管理员
+  ```
 
 ---
 

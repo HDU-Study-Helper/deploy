@@ -218,9 +218,22 @@ start_local() {
     fi
   fi
 
+  local admin_note="未配置 BOOTSTRAP_ADMIN_USERNAME"
+  if [[ -n "${BOOTSTRAP_ADMIN_USERNAME:-}" ]]; then
+    local admin_rc=0
+    "$DEPLOY_DIR/scripts/admin.sh" verify --mode local --quiet || admin_rc=$?
+    if [[ "$admin_rc" -eq 0 ]]; then
+      admin_note="${BOOTSTRAP_ADMIN_USERNAME}（已初始化并验证可登录，密码见 deploy/.env）"
+    elif [[ "$admin_rc" -eq 2 ]]; then
+      admin_note="数据库已存在既有管理员（未覆盖，请使用原管理员账号登录）"
+    else
+      admin_note="${BOOTSTRAP_ADMIN_USERNAME}（请运行 ./deploy.sh admin verify 检查）"
+    fi
+  fi
+
   log_ok "本地部署启动成功！"
-  printf '\n  Study OS 前台 : http://localhost:%s/  (%s 模式)\n  管理控制台     : http://localhost:%s/admin\n  后端直连健康   : %s/api/v1/health\n  定时刷新状态   : REFRESH_PAUSED=%s\n  日志目录       : %s\n\n' \
-    "$web_port" "$web_mode" "$web_port" "$api_origin" "${REFRESH_PAUSED:-true}" "$LOG_DIR"
+  printf '\n  Study OS 前台 : http://localhost:%s/  (%s 模式)\n  管理控制台     : http://localhost:%s/admin\n  管理员账号     : %s\n  后端直连健康   : %s/api/v1/health\n  定时刷新状态   : REFRESH_PAUSED=%s\n  日志目录       : %s\n\n' \
+    "$web_port" "$web_mode" "$web_port" "$admin_note" "$api_origin" "${REFRESH_PAUSED:-true}" "$LOG_DIR"
 }
 
 show_status() {

@@ -13,8 +13,10 @@ Academic Agent 统一部署脚本 (Docker / 本地双模式)
 用法:
   ./deploy.sh submodule <init|update|status>
                                       初始化、同步更新或查看 4 个源码子模块状态
-  ./deploy.sh init   [--mode docker|local] [--sync-backend-env] [--force]
+  ./deploy.sh init   [--mode docker|local] [--admin-user <u>] [--admin-password <p>] [--prompt-admin] [--sync-backend-env] [--force]
                                       生成安全配置文件 deploy/.env（权限 600）
+  ./deploy.sh admin  <init|verify|create> [选项]
+                                      初始化/校验初始管理员账号或新增管理员
   ./deploy.sh doctor [all|docker|local]
                                       执行部署前环境与配置自检
 
@@ -85,6 +87,8 @@ case "$CMD" in
     ;;
   init)
     exec "$DEPLOY_DIR/scripts/init.sh" "$@" ;;
+  admin)
+    exec "$DEPLOY_DIR/scripts/admin.sh" "$@" ;;
   doctor)
     exec "$DEPLOY_DIR/scripts/doctor.sh" "$@" ;;
   docker)

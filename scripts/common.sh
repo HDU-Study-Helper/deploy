@@ -79,6 +79,35 @@ validate_credential_key() {
   [[ "$decoded_len" == "32" ]]
 }
 
+validate_admin_credentials() {
+  local user="${1:-}"
+  local pass="${2:-}"
+  if [[ -z "$user" && -z "$pass" ]]; then
+    return 2
+  fi
+  if [[ -z "$user" || -z "$pass" ]]; then
+    log_err "BOOTSTRAP_ADMIN_USERNAME 和 BOOTSTRAP_ADMIN_PASSWORD 必须成对配置"
+    return 1
+  fi
+  if is_placeholder "$pass"; then
+    log_err "BOOTSTRAP_ADMIN_PASSWORD 未配置或仍为占位符"
+    return 1
+  fi
+  if [[ ! "$user" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$ ]]; then
+    log_err "BOOTSTRAP_ADMIN_USERNAME 格式无效（需 3-32 位字母/数字开头，仅含字母数字 _ . -）"
+    return 1
+  fi
+  local len="${#pass}"
+  if [[ "$user" == "admin" && "$pass" == "admin123" ]]; then
+    return 0
+  fi
+  if (( len < 12 || len > 72 )); then
+    log_err "BOOTSTRAP_ADMIN_PASSWORD 长度无效（需 12-72 个字符，当前 ${len} 位）"
+    return 1
+  fi
+  return 0
+}
+
 validate_env() {
   local mode="${1:-all}"
   local ok=0
@@ -93,8 +122,8 @@ validate_env() {
       log_err "POSTGRES_PASSWORD 未配置或仍为占位符"
       ok=1
     fi
-    if is_placeholder "${BOOTSTRAP_ADMIN_PASSWORD:-}"; then
-      log_err "BOOTSTRAP_ADMIN_PASSWORD 未配置或仍为占位符"
+    if ! validate_admin_credentials "${BOOTSTRAP_ADMIN_USERNAME:-}" "${BOOTSTRAP_ADMIN_PASSWORD:-}"; then
+      log_err "请配置有效的 BOOTSTRAP_ADMIN_USERNAME 与 BOOTSTRAP_ADMIN_PASSWORD（可用 ./deploy.sh init 自动生成）"
       ok=1
     fi
   fi
@@ -103,6 +132,13 @@ validate_env() {
     if is_placeholder "${DATABASE_URL:-}" || [[ "${DATABASE_URL:-}" == *CHANGE_ME* ]]; then
       log_err "本地模式需要有效的 DATABASE_URL（当前未配置或包含占位符）"
       ok=1
+    fi
+    local admin_rc=0
+    validate_admin_credentials "${BOOTSTRAP_ADMIN_USERNAME:-}" "${BOOTSTRAP_ADMIN_PASSWORD:-}" || admin_rc=$?
+    if [[ "$admin_rc" -eq 1 ]]; then
+      ok=1
+    elif [[ "$admin_rc" -eq 2 ]]; then
+      log_warn "未配置 BOOTSTRAP_ADMIN_USERNAME / BOOTSTRAP_ADMIN_PASSWORD（若为全新空库将不会自动创建管理员）"
     fi
   fi
 

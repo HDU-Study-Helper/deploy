@@ -64,9 +64,17 @@ case "$CMD" in
     log_info "启动 Docker 部署栈..."
     run_compose up -d "${BUILD_FLAG[@]}"
     wait_http_health "http://127.0.0.1:${WEB_PORT:-8080}/api/v1/health" "Web/API 统一入口" 90
+    admin_note="${BOOTSTRAP_ADMIN_USERNAME:-admin}（密码见 deploy/.env 的 BOOTSTRAP_ADMIN_PASSWORD）"
+    admin_rc=0
+    "$DEPLOY_DIR/scripts/admin.sh" verify --mode docker --quiet || admin_rc=$?
+    if [[ "$admin_rc" -eq 0 ]]; then
+      admin_note="${BOOTSTRAP_ADMIN_USERNAME:-admin}（已初始化并验证可登录，密码见 deploy/.env）"
+    elif [[ "$admin_rc" -eq 2 ]]; then
+      admin_note="数据库已存在既有管理员（未覆盖，请使用原管理员账号登录）"
+    fi
     log_ok "Docker 部署启动成功！"
-    printf '\n  Study OS 前台 : http://localhost:%s/\n  管理控制台     : http://localhost:%s/admin\n  API 健康检查   : http://localhost:%s/api/v1/health\n  定时刷新状态   : REFRESH_PAUSED=%s\n\n' \
-      "${WEB_PORT:-8080}" "${WEB_PORT:-8080}" "${WEB_PORT:-8080}" "${REFRESH_PAUSED:-true}"
+    printf '\n  Study OS 前台 : http://localhost:%s/\n  管理控制台     : http://localhost:%s/admin\n  管理员账号     : %s\n  API 健康检查   : http://localhost:%s/api/v1/health\n  定时刷新状态   : REFRESH_PAUSED=%s\n\n' \
+      "${WEB_PORT:-8080}" "${WEB_PORT:-8080}" "$admin_note" "${WEB_PORT:-8080}" "${REFRESH_PAUSED:-true}"
     ;;
 
   down)
