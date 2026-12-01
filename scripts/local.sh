@@ -16,8 +16,8 @@ usage() {
 命令:
   build [--skip-admin] [--skip-api] [--skip-web]
                           编译管理台(admin-client)、后端二进制(backend/bin/api)与前端产物(web-client/dist)
-  up [--prod|--dev] [--no-build] [--with-docker-db]
-                          在后台启动本地前后端服务（默认 --prod 生产预览模式；--dev 为 Vite 热更新开发模式）
+  up [--prod|--dev] [--no-build] [--no-dws] [--with-docker-db]
+                          在后台启动本地前后端服务（默认自动下载校验 dws v1.0.65，--prod 生产预览 / --dev 热更新）
   down | stop             优雅停止本地托管的前后端进程
   restart [--prod|--dev]  重启本地托管的前后端进程（不重新编译）
   status                  查看进程 PID、端口和健康状态
@@ -104,12 +104,14 @@ stop_proc() {
 start_local() {
   local web_mode="prod"
   local no_build=0
+  local no_dws=0
   local with_docker_db=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --prod) web_mode="prod"; shift ;;
       --dev)  web_mode="dev"; shift ;;
       --no-build) no_build=1; shift ;;
+      --no-dws) no_dws=1; shift ;;
       --with-docker-db) with_docker_db=1; shift ;;
       *) die "未知 up 选项: $1" ;;
     esac
@@ -117,6 +119,17 @@ start_local() {
 
   load_env
   check_repo_layout
+
+  if [[ "$no_dws" -eq 1 || "${DISABLE_DWS:-false}" == "true" ]]; then
+    DWS_BINARY=""
+    DWS_BINARY_SHA256=""
+    log_info "已按参数禁用钉钉 DWS 模块（--no-dws / DISABLE_DWS=true）"
+  elif [[ -z "${DWS_BINARY:-}" ]]; then
+    log_info "尚未配置 DWS_BINARY，自动下载固定版本官方 dws v1.0.65 并校验 SHA-256..."
+    "$DEPLOY_DIR/scripts/dws.sh" install --write-env
+    load_env
+  fi
+
   validate_env local
 
   local api_port="${API_PORT:-2611}"

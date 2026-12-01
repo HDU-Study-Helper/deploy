@@ -29,12 +29,67 @@ COPY --from=admin-builder /workspace/backend/internal/adminui/dist ./backend/int
 WORKDIR /workspace/backend
 RUN go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api
 
-# Stage 3: Minimal Debian runtime (glibc compatible with optional mounted DWS CLI)
+# Stage 3: Minimal Debian runtime with pinned official dws v1.0.65 (SHA-256 verified)
 FROM debian:bookworm-slim AS runtime
+ARG TARGETARCH
+ARG INSTALL_DWS=true
+ARG NPM_REGISTRY=
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --create-home --home-dir /home/academic --shell /usr/sbin/nologin academic
+
+# Download pinned official DingTalk Workspace CLI v1.0.65 (GitHub -> npmmirror -> npmjs fallback)
+RUN if [ "$INSTALL_DWS" = "true" ]; then \
+      set -eux; \
+      DWS_VERSION="1.0.65"; \
+      case "${TARGETARCH:-amd64}" in \
+        amd64) TAR_SHA="e712e01924935070ef0d313ef898bf90e5124c6c4ad9ef197c3647180b4be9cb"; BIN_SHA="81c402bc02cafe3d7e145469758dbd0af69948f393da30dcc5a0f970d250c7ae" ;; \
+        arm64) TAR_SHA="8858dbaaa9552c4028aaa23c621d4ab960e1eda8d5078e238e7ec216ac2a00d7"; BIN_SHA="a03d996368cfa5ed99d9e1d96394879db1d90d384b2983e59a23bdc3cf3b0126" ;; \
+        *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+      esac; \
+      TAR_NAME="dws-linux-${TARGETARCH:-amd64}.tar.gz"; \
+      TMP_DIR="$(mktemp -d)"; \
+      DOWNLOADED=0; \
+      if curl -fsSL --connect-timeout 15 --max-time 180 -o "${TMP_DIR}/dws.tar.gz" "https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli/releases/download/v${DWS_VERSION}/${TAR_NAME}" \
+         && [ "$(sha256sum "${TMP_DIR}/dws.tar.gz" | awk '{print $1}')" = "${TAR_SHA}" ]; then \
+        DOWNLOADED=1; \
+      fi; \
+      if [ "$DOWNLOADED" -eq 0 ]; then \
+        PRIMARY_REG="${NPM_REGISTRY:-https://registry.npmmirror.com}"; \
+        PRIMARY_REG="${PRIMARY_REG%/}"; \
+        for REG in "${PRIMARY_REG}" "https://registry.npmjs.org"; do \
+          rm -f "${TMP_DIR}/pkg.tgz" "${TMP_DIR}/dws.tar.gz"; \
+          if curl -fsSL --connect-timeout 15 --max-time 240 -o "${TMP_DIR}/pkg.tgz" "${REG}/dingtalk-workspace-cli/-/dingtalk-workspace-cli-${DWS_VERSION}.tgz" \
+             && tar -xzOf "${TMP_DIR}/pkg.tgz" "package/assets/${TAR_NAME}" > "${TMP_DIR}/dws.tar.gz" \
+             && [ "$(sha256sum "${TMP_DIR}/dws.tar.gz" | awk '{print $1}')" = "${TAR_SHA}" ]; then \
+            DOWNLOADED=1; \
+            break; \
+          fi; \
+        done; \
+      fi; \
+      [ "$DOWNLOADED" -eq 1 ] || { echo "Failed to download verified dws v${DWS_VERSION}" >&2; exit 1; }; \
+      tar -xzf "${TMP_DIR}/dws.tar.gz" -C "${TMP_DIR}"; \
+      BIN_SRC="$(find "${TMP_DIR}" -maxdepth 2 -type f -name dws | head -n 1)"; \
+      [ "$(sha256sum "${BIN_SRC}" | awk '{print $1}')" = "${BIN_SHA}" ]; \
+      install -o root -g root -m 0755 "${BIN_SRC}" /usr/local/bin/dws; \
+      printf '%s\n' "${BIN_SHA}" > /etc/academic-dws.sha256; \
+      chmod 0644 /etc/academic-dws.sha256; \
+      rm -rf "${TMP_DIR}"; \
+    fi
+
+# Entrypoint auto-enables baked-in dws unless DISABLE_DWS=true or DWS_BINARY is explicitly set
+RUN printf '%s\n' \
+    '#!/bin/sh' \
+    'set -eu' \
+    'if [ "${DISABLE_DWS:-false}" != "true" ] && [ -z "${DWS_BINARY:-}" ] && [ -x /usr/local/bin/dws ] && [ -f /etc/academic-dws.sha256 ]; then' \
+    '  export DWS_BINARY=/usr/local/bin/dws' \
+    '  export DWS_BINARY_SHA256="$(cat /etc/academic-dws.sha256)"' \
+    'fi' \
+    'exec /usr/local/bin/academic-api "$@"' \
+    > /usr/local/bin/academic-entrypoint.sh \
+    && chmod 0755 /usr/local/bin/academic-entrypoint.sh
 
 ENV TZ=Asia/Shanghai \
     HTTP_ADDR=:2610 \
@@ -48,4 +103,4 @@ EXPOSE 2610
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=6 \
     CMD curl -fsS http://127.0.0.1:2610/api/v1/health >/dev/null || exit 1
 
-ENTRYPOINT ["/usr/local/bin/academic-api"]
+ENTRYPOINT ["/usr/local/bin/academic-entrypoint.sh"]

@@ -59,6 +59,7 @@ deploy/
     ├── common.sh               # 公共日志、环境变量校验、健康检查与密钥工具
     ├── init.sh                 # 生成 600 权限 deploy/.env（支持自定义管理员与复用 backend/.env）
     ├── admin.sh                # 初始管理员建账检查、登录校验与额外管理员创建
+    ├── dws.sh                  # 下载并严格校验固定版本官方钉钉 DWS CLI (v1.0.65)
     ├── doctor.sh               # 部署前环境自检
     ├── docker.sh               # Docker 模式编排脚本
     └── local.sh                # 本地模式编译、进程托管与日志脚本
@@ -87,16 +88,15 @@ Nginx 对外提供单源统一入口（默认 `http://localhost:8080`），`/` �
 ./deploy.sh docker down            # 停止并清理容器（保留数据卷；加 --volumes 才清空数据）
 ```
 
-### 启用可选钉钉 DWS（Docker 模式）
+### 钉钉官方 DWS CLI 自动下载与校验
 
-在 `deploy/.env` 中设置：
-
-```dotenv
-DWS_HOST_BINARY=/usr/local/bin/dws
-DWS_BINARY_SHA256=<dws 二进制的 sha256>
-```
-
-运行 `./deploy.sh docker up` 时会自动加载 `docker/compose.dws.yaml` 将宿主机二进制以只读方式挂载进 `api` 容器的 `/usr/local/bin/dws`。
+- **Docker 模式**：`Dockerfile.api` 默认内置固定版本 **`dws v1.0.65`**（`INSTALL_DWS=true`），构建时自动按架构（`amd64` / `arm64`）从 GitHub Releases 下载并回退官方 npm 镜像（`registry.npmmirror.com` / `registry.npmjs.org`），严格校验压缩包与二进制双 SHA-256，容器启动即自动启用，**无需手动下载或挂载**。如需禁用可传 `--no-dws` 或设置 `DISABLE_DWS=true`。
+- **本地模式**：执行 `./deploy.sh local up` 时，如 `deploy/.env` 未配置 `DWS_BINARY`，脚本会**自动调用 `./deploy.sh dws install`** 下载校验 `dws v1.0.65` 到 `deploy/.run/dws/v1.0.65/dws` 并写入 `.env`；也可单独运行：
+  ```bash
+  ./deploy.sh dws install    # 手动预先下载并校验 dws v1.0.65
+  ./deploy.sh dws status     # 检查二进制路径与 SHA-256 校验状态
+  ```
+- 如需覆盖为宿主机已有二进制，在 `deploy/.env` 中配置 `DWS_HOST_BINARY` 与 `DWS_BINARY_SHA256` 即可。
 
 ---
 

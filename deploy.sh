@@ -17,6 +17,8 @@ Academic Agent 统一部署脚本 (Docker / 本地双模式)
                                       生成安全配置文件 deploy/.env（权限 600）
   ./deploy.sh admin  <init|verify|create> [选项]
                                       初始化/校验初始管理员账号或新增管理员
+  ./deploy.sh dws    <install|status> [选项]
+                                      下载校验固定版本官方钉钉 DWS CLI (v1.0.65)
   ./deploy.sh doctor [all|docker|local]
                                       执行部署前环境与配置自检
 
@@ -89,6 +91,8 @@ case "$CMD" in
     exec "$DEPLOY_DIR/scripts/init.sh" "$@" ;;
   admin)
     exec "$DEPLOY_DIR/scripts/admin.sh" "$@" ;;
+  dws)
+    exec "$DEPLOY_DIR/scripts/dws.sh" "$@" ;;
   doctor)
     exec "$DEPLOY_DIR/scripts/doctor.sh" "$@" ;;
   docker)

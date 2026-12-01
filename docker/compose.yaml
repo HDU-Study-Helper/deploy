@@ -29,6 +29,7 @@ services:
       args:
         GOPROXY: ${GOPROXY:-}
         NPM_REGISTRY: ${NPM_REGISTRY:-}
+        INSTALL_DWS: ${INSTALL_DWS:-true}
     restart: unless-stopped
     shm_size: 256m
     depends_on:
@@ -46,7 +47,10 @@ services:
       CREDENTIAL_KEY: ${CREDENTIAL_KEY:?Set CREDENTIAL_KEY in deploy/.env}
       BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Set BOOTSTRAP_ADMIN_PASSWORD in deploy/.env}
+      DISABLE_DWS: ${DISABLE_DWS:-false}
       DWS_WORKSPACE_ROOT: ${DWS_WORKSPACE_ROOT:-/dev/shm}
+      DWS_POLL_INTERVAL: ${DWS_POLL_INTERVAL:-10m}
+      DWS_COMMAND_TIMEOUT: ${DWS_COMMAND_TIMEOUT:-45s}
     ports:
       - "127.0.0.1:${API_PORT:-2611}:2610"
     healthcheck:

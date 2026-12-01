@@ -60,6 +60,9 @@ case "$CMD" in
     check_repo_layout
     validate_env docker
     check_docker_daemon
+    if [[ "$NO_DWS" -eq 1 ]]; then
+      export DISABLE_DWS=true
+    fi
     compose_files "$NO_DWS"
     log_info "启动 Docker 部署栈..."
     run_compose up -d "${BUILD_FLAG[@]}"
